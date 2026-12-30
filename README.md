@@ -53,6 +53,7 @@ Copy [`.env.example`](.env.example). Leave `CONDUIT_S2S_SECRET` empty in that fi
 | Env var | Default | Notes |
 |---|---|---|
 | `CONDUIT_S2S_SECRET` | empty (refuses to start) | Service-to-service secret. The HTTP server logs an error and exits non-zero when this is empty or a known placeholder (`changeme`, `secret`, `replace-me`, `your-s2s-secret`, `replace-with-a-real-secret`, and the other example values). Generate one with `openssl rand -hex 32`. Compose will not start without it. The value is never logged. |
+| `CORS_ALLOWED_ORIGINS` | unset | The HTTP server echoes a browser Origin in `Access-Control-Allow-Origin` only when it exactly matches a comma-separated entry (case-sensitive). By default, the server sends no `Access-Control-Allow-Origin` header. |
 | `MCP_ALLOW_INSECURE_DEV` | unset | Set to exactly `1` only for local development to start HTTP without `CONDUIT_S2S_SECRET`. The process logs a warning, skips `X-Gateway-S2S`, and binds `127.0.0.1` only. A non-loopback `MCP_HTTP_HOST` refuses to start. A known placeholder secret still refuses to start. |
 | `MCP_HTTP_HOST` | `0.0.0.0` when a real secret is set | Bind address. A configured secret honors this value, including when it is unset (historical `0.0.0.0` container bind). The image and Compose set `0.0.0.0` inside the container. With no secret, `MCP_ALLOW_INSECURE_DEV=1` binds `127.0.0.1` only. |
 | `PORT` | `8080` | Public listen port (`MCP_HTTP_PORT` is the fallback). |

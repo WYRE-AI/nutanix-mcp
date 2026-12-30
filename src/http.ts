@@ -171,8 +171,19 @@ export function createBridgeHttpServer(pool: ChildPool, s2sSecret: string): Brid
     },
   });
 
+  const corsConfig = process.env.CORS_ALLOWED_ORIGINS?.trim();
+  const allowedOrigins = corsConfig ? new Set(corsConfig.split(",").map((entry) => entry.trim())) : undefined;
   const httpServer = createServer(async (req: IncomingMessage, res: ServerResponse) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    if (allowedOrigins) {
+      const vary = String(res.getHeader("Vary") ?? "").split(",");
+      if (!vary.some((field) => field.trim().toLowerCase() === "origin")) {
+        res.appendHeader("Vary", "Origin");
+      }
+      const origin = req.headers.origin;
+      if (origin && origin !== "*" && allowedOrigins.has(origin)) {
+        res.setHeader("Access-Control-Allow-Origin", origin);
+      }
+    }
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS, DELETE");
     res.setHeader("Access-Control-Allow-Headers", CORS_ALLOW_HEADERS);
     res.setHeader("Access-Control-Max-Age", "86400");
