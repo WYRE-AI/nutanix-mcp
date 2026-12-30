@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 
+- Node HTTP transport: replaced the Access-Control-Allow-Origin wildcard with an exact Origin allowlist (CORS_ALLOWED_ORIGINS) and Vary: Origin.
 - Bump vite to 8.4.3 (via lockfile refresh) to fix CVE-2026-140097 / GHSA-p4f5-76q4-ffq7 in the dev server (WYREAI-2194).
 - HTTP startup fails closed when `CONDUIT_S2S_SECRET` is empty or a known placeholder (CWE-306). `MCP_ALLOW_INSECURE_DEV=1` is the local bypass: it skips `X-Gateway-S2S` and listens on `127.0.0.1` only. A configured secret still honors `MCP_HTTP_HOST` (unset stays `0.0.0.0`). `/mcp` still returns 401 when the `X-Nutanix-Pc-*` credential headers are missing. Compose requires the secret and does not inject static Prism Central credentials.
 

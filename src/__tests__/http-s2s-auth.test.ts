@@ -10,7 +10,7 @@
  */
 
 import { createHmac } from "node:crypto";
-import { request as httpRequest, type Server } from "node:http";
+import { request as httpRequest, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { startHttpTransport } from "../http.js";
@@ -23,6 +23,7 @@ const ENV_PASSWORD = "env-password-must-not-be-used";
 
 const ENV_KEYS = [
   "CONDUIT_S2S_SECRET",
+  "CORS_ALLOWED_ORIGINS",
   "MCP_ALLOW_INSECURE_DEV",
   "MCP_HTTP_PORT",
   "MCP_HTTP_HOST",
@@ -56,6 +57,7 @@ function captureStderr(): { text: () => string; restore: () => void } {
 }
 
 interface HttpResult {
+  headers: IncomingHttpHeaders;
   status: number;
   body: string;
   contentType: string;
@@ -82,6 +84,7 @@ function sendHttp(options: {
         res.on("data", (chunk: Buffer) => chunks.push(chunk));
         res.on("end", () => {
           resolve({
+            headers: res.headers,
             status: res.statusCode ?? 0,
             body: Buffer.concat(chunks).toString("utf8"),
             contentType: String(res.headers["content-type"] ?? ""),
@@ -171,6 +174,7 @@ beforeEach(() => {
   process.env.MCP_HTTP_PORT = "0";
   process.env.MCP_HTTP_HOST = "127.0.0.1";
   delete process.env.CONDUIT_S2S_SECRET;
+  delete process.env.CORS_ALLOWED_ORIGINS;
   delete process.env.MCP_ALLOW_INSECURE_DEV;
   delete process.env.PC_HOST;
   delete process.env.PC_USERNAME;
@@ -378,6 +382,47 @@ describe("HTTP startup", () => {
     const server = await listen();
     expect(server.address).toBe("0.0.0.0");
     await server.close();
+  });
+});
+
+describe("HTTP CORS", () => {
+  const claude = "https://claude.ai";
+  const example = "https://example.com";
+  const allowlist = `${claude}, ${example}`;
+
+  it.each([
+    [undefined, claude, "GET", "/health", 200, undefined],
+    ["   ", claude, "GET", "/health", 200, undefined],
+    [allowlist, undefined, "GET", "/health", 200, undefined],
+    [allowlist, claude, "GET", "/health", 200, claude],
+    [allowlist, example, "POST", "/mcp", 401, example],
+    [allowlist, "https://evil.example", "GET", "/health", 200, undefined],
+    [allowlist, "https://CLAUDE.ai", "GET", "/missing", 404, undefined],
+    ["*", "*", "GET", "/health", 200, undefined],
+    [allowlist, claude, "OPTIONS", "/mcp", 204, claude],
+    [allowlist, "https://evil.example", "OPTIONS", "/mcp", 204, undefined],
+  ] as const)("allowlist %s, Origin %s on %s %s", async (config, origin, method, path, status, expected) => {
+    process.env.CONDUIT_S2S_SECRET = S2S_SECRET;
+    if (config !== undefined) process.env.CORS_ALLOWED_ORIGINS = config;
+    const server = await listen();
+    try {
+      const headers: Record<string, string> = {};
+      if (origin) headers.Origin = origin;
+      if (method === "POST") headers["X-Gateway-S2S"] = mintS2sHeader(S2S_SECRET);
+      if (method === "OPTIONS") headers["Access-Control-Request-Method"] = "POST";
+      const response = await sendHttp({ port: server.port, method, path, headers });
+      expect(response.status).toBe(status);
+      expect(response.headers["access-control-allow-origin"]).toBe(expected);
+      const vary = response.headers.vary?.toLowerCase().split(",").map((field) => field.trim()) ?? [];
+      expect(vary.filter((field) => field === "origin")).toHaveLength(config?.trim() ? 1 : 0);
+      if (method === "OPTIONS") {
+        expect(response.headers["access-control-allow-methods"]).toContain("POST");
+        expect(response.headers["access-control-allow-headers"]).toBeDefined();
+        expect(response.headers["access-control-max-age"]).toBe("86400");
+      }
+    } finally {
+      await server.close();
+    }
   });
 });
 
